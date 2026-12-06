@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PowerPoint Quest: Slide Star!</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-display: 'Fredoka', cursive, sans-serif;
+      --font-body: 'Nunito', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background: linear-gradient(135deg, #e0f2fe 0%, #fef9c3 48%, #fce7f3 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+      color: #1e293b;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: var(--font-display);
+    }
+
+    /* Tactile game button styling */
+    .game-btn {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.2s ease;
+      box-shadow: 0 5px 0 rgba(15, 23, 42, 0.16);
+    }
+
+    .game-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 rgba(15, 23, 42, 0.18);
+    }
+
+    .game-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 rgba(15, 23, 42, 0.16);
+    }
+
+    .choice-card {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.2s ease, background-color 0.2s ease;
+      box-shadow: 0 4px 0 rgba(148, 163, 184, 0.35);
+    }
+
+    .choice-card:hover:not(:disabled) {
+      transform: translateY(-2px);
+      border-color: #3b82f6;
+      background-color: #eff6ff;
+      box-shadow: 0 6px 0 rgba(59, 130, 246, 0.25);
+    }
+
+    .choice-card:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 rgba(148, 163, 184, 0.35);
+    }
+
+    @keyframes popIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.94) translateY(8px);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .animate-pop {
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .animate-float {
+      animation: floatSlow 3s ease-in-out infinite;
+    }
+
+    /* Decorative background bubbles */
+    .bg-bubble {
+      position: fixed;
+      border-radius: 9999px;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.45;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-200 selection:text-slate-900">
+  <!-- Cheerful decorative background shapes -->
+  <div class="bg-bubble w-56 h-56 bg-sky-300 -top-12 -left-12"></div>
+  <div class="bg-bubble w-64 h-64 bg-amber-200 top-1/3 -right-20"></div>
+  <div class="bg-bubble w-48 h-48 bg-pink-200 -bottom-12 left-1/4"></div>
+
+  <div class="relative z-10 max-w-3xl mx-auto px-4 py-5 sm:py-8">
+    <!-- Top Sound & Reset Bar -->
+    <header class="flex items-center justify-between gap-3 mb-5">
+      <div class="flex items-center gap-2.5 bg-white/90 backdrop-blur px-3.5 py-2 rounded-2xl border-2 border-amber-300 shadow-sm">
+        <span class="text-2xl" aria-hidden="true">📊</span>
+        <span class="font-display font-bold text-base sm:text-lg text-orange-600 tracking-wide">
+          PowerPoint Quest
+        </span>
+      </div>
+
+      <button
+        id="soundToggleBtn"
+        type="button"
+        aria-label="Toggle sound effects"
+        class="game-btn flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm sm:text-base px-4 py-2.5 rounded-2xl border-2 border-slate-200 cursor-pointer"
+      >
+        <span id="soundIcon" class="text-lg">🔊</span>
+        <span id="soundLabel">Sound On</span>
+      </button>
+    </header>
+
+    <!-- Main Game Container -->
+    <main id="app" class="bg-white/95 backdrop-blur rounded-3xl border-4 border-white shadow-xl p-5 sm:p-8">
+      <!-- Dynamic views rendered here via JavaScript -->
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. WEB AUDIO API SOUND EFFECTS (No external audio files needed)
+    // =========================================================================
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureContext() {
+        if (!ctx && typeof window !== 'undefined') {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            ctx = new AudioContextClass();
+          }
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(freq, duration, type = 'sine', delay = 0, gainPeak = 0.14) {
+        if (!enabled) return;
+        try {
+          ensureContext();
+          if (!ctx) return;
+
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (err) {
+          // Ignore audio errors on restricted devices
+        }
+      }
+
+      return {
+        isEnabled: () => enabled,
+        toggle: () => {
+          enabled = !enabled;
+          if (enabled) {
+            playTone(523.25, 0.12, 'triangle', 0, 0.12);
+          }
+          return enabled;
+        },
+        click: () => playTone(440, 0.08, 'sine', 0, 0.1),
+        correct: () => {
+          playTone(523.25, 0.14, 'triangle', 0, 0.15);     // C5
+          playTone(659.25, 0.14, 'triangle', 0.1, 0.15);   // E5
+          playTone(783.99, 0.24, 'triangle', 0.2, 0.16);   // G5
+        },
+        wrong: () => {
+          playTone(280, 0.16, 'sawtooth', 0, 0.09);
+          playTone(220, 0.22, 'sawtooth', 0.14, 0.09);
+        },
+        fanfare: () => {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((n, idx) => {
+            playTone(n, 0.18, 'triangle', idx * 0.11, 0.15);
+          });
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 2. GAME DATA: AVATARS, TOPICS & 10 YEAR 2 POWERPOINT CHALLENGES
+    // =========================================================================
+    const AVATARS = [
+      { id: 'fox', emoji: '🦊', label: 'Clever Fox' },
+      { id: 'owl', emoji: '🦉', label: 'Smart Owl' },
+      { id: 'panda', emoji: '🐼', label: 'Happy Panda' },
+      { id: 'cat', emoji: '🐱', label: 'Sunny Cat' },
+      { id: 'dino', emoji: '🦖', label: 'Slide Dino' },
+      { id: 'unicorn', emoji: '🦄', label: 'Star Uni' }
+    ];
+
+    const TOPICS = {
+      basics: {
+        id: 'basics',
+        title: 'Basics & Open / Close',
+        badgeColor: 'bg-sky-100 text-sky-800 border-sky-200'
+      },
+      text: {
+        id: 'text',
+        title: 'Text & Formatting',
+        badgeColor: 'bg-purple-100 text-purple-800 border-purple-200'
+      },
+      slideshow: {
+        id: 'slideshow',
+        title: 'Slide Show',
+        badgeColor: 'bg-amber-100 text-amber-800 border-amber-200'
+      },
+      insert: {
+        id: 'insert',
+        title: 'New Slide & Pictures',
+        badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-200'
+      }
+    };
+
+    const CHALLENGES = [
+      {
+        id: 1,
+        topic: 'basics',
+        type: 'mcq',
+        tag: 'Slide Basics',
+        prompt: 'What is a presentation, and what is a slide like?',
+        hint: 'Think of a book with pages!',
+        options: [
+          {
+            id: 'a',
+            icon: '📖',
+            label: 'Two or more slides; a slide is like one page in a book',
+            sub: 'Can hold words, pictures, videos, and sound'
+          },
+          {
+            id: 'b',
+            icon: '🎮',
+            label: 'Only one empty screen with no words or pictures',
+            sub: 'Cannot show anything'
+          },
+          {
+            id: 'c',
+            icon: '🖨️',
+            label: 'A paper printer cable under the desk',
+            sub: 'Hardware cord'
+          }
+        ],
+        correctId: 'a',
+        explanation: 'Yes! A presentation has two or more slides. Each slide is like one page in a book and can hold text, pictures, videos, and sound.'
+      },
+      {
+        id: 2,
+        topic: 'basics',
+        type: 'mcq',
+        tag: 'Open & Close',
+        prompt: 'How can you open PowerPoint on your computer?',
+        hint: 'Look at the Desktop, Taskbar, or Start menu!',
+        options: [
+          {
+            id: 'a',
+            icon: '🖥️',
+            label: 'Click the PowerPoint icon on the Desktop, Taskbar, or Start menu',
+            sub: 'Or type "powerpoint" in search and click it'
+          },
+          {
+            id: 'b',
+            icon: '🔌',
+            label: 'Unplug the computer screen cable',
+            sub: 'Turn off the monitor'
+          },
+          {
+            id: 'c',
+            icon: '🗑️',
+            label: 'Throw the mouse into the bin',
+            sub: 'Remove the mouse'
+          }
+        ],
+        correctId: 'a',
+        explanation: 'Great job! You can open PowerPoint from the Desktop icon, the Taskbar icon, or the Start menu / search bar.'
+      },
+      {
+        id: 3,
+        topic: 'basics',
+        type: 'tf',
+        tag: 'Closing PowerPoint',
+        prompt: 'True or False: To close PowerPoint when you finish, you click the Close button (X).',
+        options: [
+          { id: 'true', icon: '✅', label: 'True' },
+          { id: 'false', icon: '❌', label: 'False' }
+        ],
+        correctId: 'true',
+        explanation: 'True! Clicking the Close button (X) closes the PowerPoint program cleanly.'
+      },
+      {
+        id: 4,
+        topic: 'text',
+        type: 'mcq',
+        tag: 'Blank Presentation',
+        prompt: 'You open a Blank Presentation. Where do you click to type a big title like "MY PET" and your name?',
+        hint: 'Check the two boxes on the first slide!',
+        options: [
+          {
+            id: 'a',
+            icon: '🏷️',
+            label: '"Click to add title" for MY PET, and "Click to add subtitle" for your name',
+            sub: 'Two easy text boxes on the slide'
+          },
+          {
+            id: 'b',
+            icon: '🔊',
+            label: 'Only on the speaker icon',
+            sub: 'Sound button'
+          },
+          {
+            id: 'c',
+            icon: '📏',
+            label: 'Outside the slide on the grey border',
+            sub: 'Not inside a text box'
+          }
+        ],
+        correctId: 'a',
+        explanation: 'Awesome! Click "Click to add title" for a title like MY PET, and "Click to add subtitle" for your name.'
+      },
+      {
+        id: 5,
+        topic: 'text',
+        type: 'tf',
+        tag: 'Text Formatting',
+        prompt: 'True or False: You should select (highlight) your text first before changing Font, Font Size, or Font Colour.',
+        options: [
+          { id: 'true', icon: '✅', label: 'True' },
+          { id: 'false', icon: '❌', label: 'False' }
+        ],
+        correctId: 'true',
+        explanation: 'True! Always select your text first, then pick your Font (like Bodoni MT Black), Font Size (like 72), or Font Colour (like Blue).'
+      },
+      {
+        id: 6,
+        topic: 'text',
+        type: 'mcq',
+        tag: 'Style Buttons',
+        prompt: 'Which set of tools makes words thick (Bold), slanted (Italic), or has a line under them (Underline)?',
+        hint: 'Look for B, I, and U!',
+        options: [
+          {
+            id: 'a',
+            icon: '🅱️',
+            label: 'Bold, Italic, and Underline',
+            sub: 'B = thick, I = slanted, U = line under'
+          },
+          {
+            id: 'b',
+            icon: '⌨️',
+            label: 'Spacebar, Shift, and Enter',
+            sub: 'Typing keys on the keyboard'
+          },
+          {
+            id: 'c',
+            icon: '🖱️',
+            label: 'Scroll wheel and mouse pad',
+            sub: 'Mouse parts'
+          }
+        ],
+        correctId: 'a',
+        explanation: 'Spot on! Bold makes letters thick, Italic slants them, and Underline puts a line under the words.'
+      },
+      {
+        id: 7,
+        topic: 'slideshow',
+        type: 'spot',
+        tag: 'Spot the Start',
+        prompt: 'Tap the way that starts a Slide Show on the big screen one slide at a time:',
+        hint: 'Slide Show tab -> from Beginning, or the F5 key!',
+        options: [
+          {
+            id: 'a',
+            icon: '🎬',
+            label: 'Slide Show tab → "from Beginning" (or press F5)',
+            sub: 'Fills the big screen with your slides'
+          },
+          {
+            id: 'b',
+            icon: '❌',
+            label: 'Click the red X Close button',
+            sub: 'This closes PowerPoint'
+          },
+          {
+            id: 'c',
+            icon: '📁',
+            label: 'Open the Pictures folder only',
+            sub: 'Shows image files'
+          }
+        ],
+        correctId: 'a',
+        explanation: 'Nice! You can start a Slide Show from the Slide Show tab ("from Beginning"), bottom/top Slide Show icons, or the F5 key.'
+      },
+      {
+        id: 8,
+        topic: 'slideshow',
+        type: 'mcq',
+        tag: 'Back to Editing',
+        prompt: 'You are watching a Slide Show. Which key do you press on the keyboard to go back to PowerPoint?',
+        hint: 'Look at the top-left key on the keyboard!',
+        options: [
+          {
+            id: 'a',
+            icon: '🔙',
+            label: 'The Esc key',
+            sub: 'Exits the full-screen slide show'
+          },
+          {
+            id: 'b',
+            icon: '🔢',
+            label: 'The number 7 key',
+            sub: 'Number key'
+          },
+          {
+            id: 'c',
+            icon: '🧢',
+            label: 'Caps Lock only',
+            sub: 'Capital letters key'
+          }
+        ],
+        correctId: 'a',
+        explanation: 'Well done! Pressing the Esc key takes you right back to the PowerPoint program.'
+      },
+      {
+        id: 9,
+        topic: 'insert',
+        type: 'spot',
+        tag: 'Spot the Tab',
+        prompt: 'Tap the steps to add a new slide (like Slide 2) with "Title and Content":',
+        hint: 'Start on the HOME tab!',
+        options: [
+          {
+            id: 'a',
+            icon: '➕',
+            label: 'HOME tab → New Slide → click "Title and Content"',
+            sub: 'Adds a new slide such as Slide 2'
+          },
+          {
+            id: 'b',
+            icon: '⌨️',
+            label: 'Press Esc twice on the keyboard',
+            sub: 'Keyboard key'
+          },
+          {
+            id: 'c',
+            icon: '🗑️',
+            label: 'Drag the slide to the recycle bin',
+            sub: 'Deletes items'
+          }
+        ],
+        correctId: 'a',
+        explanation: 'Super! On the HOME tab, click New Slide and pick "Title and Content" to add a new slide like Slide 2.'
+      },
+      {
+        id: 10,
+        topic: 'insert',
+        type: 'mcq',
+        tag: 'Add a Picture',
+        prompt: 'How do you add a picture from your computer onto a slide?',
+        hint: 'Go to the Insert tab first!',
+        options: [
+          {
+            id: 'a',
+            icon: '🖼️',
+            label: 'Insert tab → Pictures → This Device (opens Pictures folder)',
+            sub: 'Pick a picture from your computer'
+          },
+          {
+            id: 'b',
+            icon: '🎨',
+            label: 'Change Font Size to 72',
+            sub: 'Changes letter size, not pictures'
+          },
+          {
+            id: 'c',
+            icon: '🔇',
+            label: 'Turn off the computer sound',
+            sub: 'Mutes audio'
+          }
+        ],
+        correctId: 'a',
+        explanation: 'Star answer! Go to the Insert tab, click Pictures, and choose "This Device" to open your Pictures folder.'
+      }
+    ];
+
+    // =========================================================================
+    // 3. GAME STATE
+    // =========================================================================
+    const state = {
+      screen: 'start', // 'start' | 'play' | 'report'
+      playerName: '',
+      avatarId: AVATARS[0].id,
+      currentIndex: 0,
+      score: 0,
+      stars: 0,
+      answeredCurrent: false,
+      selectedOptionId: null,
+      isCurrentCorrect: false,
+      results: [] // { challengeId, topic, correct }
+    };
+
+    const appEl = document.getElementById('app');
+    const soundToggleBtn = document.getElementById('soundToggleBtn');
+    const soundIcon = document.getElementById('soundIcon');
+    const soundLabel = document.getElementById('soundLabel');
+
+    soundToggleBtn.addEventListener('click', () => {
+      const on = SoundFX.toggle();
+      soundIcon.textContent = on ? '🔊' : '🔇';
+      soundLabel.textContent = on ? 'Sound On' : 'Muted';
+    });
+
+    function getSelectedAvatar() {
+      return AVATARS.find(a => a.id === state.avatarId) || AVATARS[0];
+    }
+
+    function getLevelBadge(score, total) {
+      const ratio = score / total;
+      if (ratio >= 0.85) {
+        return {
+          title: 'PowerPoint Star!',
+          emoji: '🌟',
+          message: 'Amazing work! You know your PowerPoint slides, text tools, and slide shows like a star!',
+          pillClass: 'bg-amber-100 text-amber-900 border-amber-300'
+        };
+      }
+      if (ratio >= 0.55) {
+        return {
+          title: 'Presentation Pro',
+          emoji: '🚀',
+          message: 'Great job! You are getting really good at building and showing slides!',
+          pillClass: 'bg-sky-100 text-sky-900 border-sky-300'
+        };
+      }
+      return {
+        title: 'Slide Explorer',
+        emoji: '🧭',
+        message: 'Good try! Every explorer starts small. Play again to earn even more stars!',
+        pillClass: 'bg-emerald-100 text-emerald-900 border-emerald-300'
+      };
+    }
+
+    // =========================================================================
+    // 4. SCREEN RENDERERS
+    // =========================================================================
+    function render() {
+      appEl.innerHTML = '';
+      if (state.screen === 'start') {
+        renderStartScreen();
+      } else if (state.screen === 'play') {
+        renderPlayScreen();
+      } else if (state.screen === 'report') {
+        renderReportScreen();
+      }
+    }
+
+    function renderStartScreen() {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'animate-pop text-center space-y-6';
+
+      wrapper.innerHTML = `
+        <div class="space-y-2">
+          <div class="inline-flex items-center gap-2 bg-amber-100 text-amber-800 border border-amber-300 px-4 py-1.5 rounded-full text-sm font-bold">
+            <span>💻</span>
+            <span>Year 2 ICT Fun Challenge</span>
+          </div>
+          <h1 class="font-display text-3xl sm:text-5xl font-bold text-slate-800 leading-tight">
+            PowerPoint Quest: <span class="text-orange-500">Slide Star!</span>
+          </h1>
+          <p class="text-slate-600 text-base sm:text-lg max-w-xl mx-auto font-semibold">
+            Complete 10 fun mini-challenges, earn shiny ⭐ stars, and get your Understanding Report Card!
+          </p>
+        </div>
+
+        <div class="bg-sky-50/90 border-2 border-sky-200 rounded-3xl p-5 sm:p-6 text-left space-y-5 max-w-xl mx-auto">
+          <div>
+            <label for="studentNameInput" class="block font-display font-bold text-lg text-slate-800 mb-2">
+              1. What is your name?
+            </label>
+            <input
+              id="studentNameInput"
+              type="text"
+              maxlength="24"
+              placeholder="Type your name here..."
+              value="${escapeHtml(state.playerName)}"
+              class="w-full px-4 py-3.5 rounded-2xl border-2 border-sky-300 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition"
+            />
+            <p id="nameError" class="hidden text-rose-600 text-sm font-bold mt-1.5">
+              Please type your name to start your quest! 😊
+            </p>
+          </div>
+
+          <div>
+            <span class="block font-display font-bold text-lg text-slate-800 mb-2.5">
+              2. Pick your Quest Buddy:
+            </span>
+            <div id="avatarGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+              ${AVATARS.map(av => {
+                const selected = av.id === state.avatarId;
+                return `
+                  <button
+                    type="button"
+                    data-avatar-id="${av.id}"
+                    class="choice-card flex flex-col items-center justify-center p-3 rounded-2xl border-2 cursor-pointer ${
+                      selected
+                        ? 'border-amber-400 bg-amber-100/90 ring-2 ring-amber-300'
+                        : 'border-slate-200 bg-white'
+                    }"
+                  >
+                    <span class="text-3xl mb-1 animate-float" aria-hidden="true">${av.emoji}</span>
+                    <span class="text-xs font-extrabold text-slate-700 leading-tight text-center">${av.label}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-1">
+          <button
+            id="startQuestBtn"
+            type="button"
+            class="game-btn w-full sm:w-auto bg-gradient-to-b from-orange-400 to-orange-500 hover:from-orange-500 hover:to-orange-600 text-white font-display font-bold text-xl sm:text-2xl px-10 py-4 rounded-2xl cursor-pointer"
+          >
+            Start Quest! 🚀
+          </button>
+        </div>
+      `;
+
+      appEl.appendChild(wrapper);
+
+      const nameInput = document.getElementById('studentNameInput');
+      const nameError = document.getElementById('nameError');
+      const avatarGrid = document.getElementById('avatarGrid');
+      const startBtn = document.getElementById('startQuestBtn');
+
+      nameInput.addEventListener('input', (e) => {
+        state.playerName = e.target.value;
+        if (state.playerName.trim().length > 0) {
+          nameError.classList.add('hidden');
+        }
+      });
+
+      nameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          startBtn.click();
+        }
+      });
+
+      avatarGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-avatar-id]');
+        if (!btn) return;
+        SoundFX.click();
+        state.avatarId = btn.getAttribute('data-avatar-id');
+        render();
+      });
+
+      startBtn.addEventListener('click', () => {
+        const cleanName = state.playerName.trim();
+        if (!cleanName) {
+          SoundFX.wrong();
+          nameError.classList.remove('hidden');
+          nameInput.focus();
+          return;
+        }
+        SoundFX.correct();
+        state.playerName = cleanName;
+        state.currentIndex = 0;
+        state.score = 0;
+        state.stars = 0;
+        state.answeredCurrent = false;
+        state.selectedOptionId = null;
+        state.isCurrentCorrect = false;
+        state.results = [];
+        state.screen = 'play';
+        render();
+      });
+    }
+
+    function renderPlayScreen() {
+      const challenge = CHALLENGES[state.currentIndex];
+      const total = CHALLENGES.length;
+      const progressPct = Math.round(((state.currentIndex + (state.answeredCurrent ? 1 : 0)) / total) * 100);
+      const avatar = getSelectedAvatar();
+      const topicInfo = TOPICS[challenge.topic];
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'animate-pop space-y-5';
+
+      // Status HUD: Player + Score + Stars + Progress
+      wrapper.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border-2 border-slate-200/80 rounded-2xl px-4 py-3">
+          <div class="flex items-center gap-2.5">
+            <span class="text-2xl bg-amber-100 border border-amber-300 w-10 h-10 rounded-xl flex items-center justify-center" aria-hidden="true">
+              ${avatar.emoji}
+            </span>
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Player</div>
+              <div class="font-display font-bold text-base sm:text-lg text-slate-800 leading-tight">
+                ${escapeHtml(state.playerName)}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5 sm:gap-3">
+            <div class="bg-amber-100 border-2 border-amber-300 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+              <span class="text-lg" aria-hidden="true">⭐</span>
+              <span class="font-display font-bold text-amber-900 text-base sm:text-lg">${state.stars}</span>
+              <span class="text-xs font-extrabold text-amber-800 hidden sm:inline">Stars</span>
+            </div>
+            <div class="bg-sky-100 border-2 border-sky-300 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+              <span class="text-lg" aria-hidden="true">🏆</span>
+              <span class="font-display font-bold text-sky-900 text-base sm:text-lg">${state.score}/${total}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs sm:text-sm font-extrabold text-slate-600">
+            <span>Challenge ${state.currentIndex + 1} of ${total}</span>
+            <span>${progressPct}% Complete</span>
+          </div>
+          <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+            <div
+              class="h-full bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500 rounded-full transition-all duration-300"
+              style="width: ${progressPct}%"
+            ></div>
+          </div>
+        </div>
+
+        <!-- Question Card -->
+        <div class="bg-white border-2 border-slate-200 rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold border ${topicInfo.badgeColor}">
+              <span>🎯</span>
+              <span>${escapeHtml(challenge.tag)}</span>
+            </span>
+            <span class="text-xs font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full">
+              ${challenge.type === 'tf' ? 'True / False' : challenge.type === 'spot' ? 'Spot It!' : 'Pick One'}
+            </span>
+          </div>
+
+          <h2 class="font-display text-xl sm:text-2xl font-bold text-slate-800 leading-snug">
+            ${escapeHtml(challenge.prompt)}
+          </h2>
+
+          <p class="text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 inline-flex items-center gap-2">
+            <span>💡</span>
+            <span>Hint: ${escapeHtml(challenge.hint)}</span>
+          </p>
+
+          <!-- Answer Options -->
+          <div id="optionsContainer" class="grid grid-cols-1 ${challenge.type === 'tf' ? 'sm:grid-cols-2' : ''} gap-3 pt-1">
+            ${challenge.options.map(opt => {
+              let cardStyle = 'border-slate-200 bg-white text-slate-800';
+              let badgeHtml = '';
+
+              if (state.answeredCurrent) {
+                const isThisSelected = state.selectedOptionId === opt.id;
+                const isThisCorrect = challenge.correctId === opt.id;
+
+                if (isThisCorrect) {
+                  cardStyle = 'border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-300';
+                  badgeHtml = '<span class="ml-auto text-xs font-extrabold bg-emerald-500 text-white px-2.5 py-1 rounded-full">✓ Correct</span>';
+                } else if (isThisSelected && !isThisCorrect) {
+                  cardStyle = 'border-rose-400 bg-rose-50 text-rose-950 ring-2 ring-rose-200';
+                  badgeHtml = '<span class="ml-auto text-xs font-extrabold bg-rose-500 text-white px-2.5 py-1 rounded-full">Try again next time</span>';
+                } else {
+                  cardStyle = 'border-slate-200 bg-slate-50 text-slate-400 opacity-75';
+                }
+              }
+
+              return `
+                <button
+                  type="button"
+                  data-option-id="${opt.id}"
+                  ${state.answeredCurrent ? 'disabled' : ''}
+                  class="choice-card w-full text-left flex items-center gap-3.5 p-4 rounded-2xl border-2 ${cardStyle} ${
+                    state.answeredCurrent ? 'cursor-default' : 'cursor-pointer'
+                  }"
+                >
+                  <span class="text-2xl sm:text-3xl shrink-0" aria-hidden="true">${opt.icon}</span>
+                  <div class="min-w-0 flex-1">
+                    <div class="font-bold text-base sm:text-lg leading-snug">${escapeHtml(opt.label)}</div>
+                    ${opt.sub ? `<div class="text-xs sm:text-sm font-semibold opacity-75 mt-0.5">${escapeHtml(opt.sub)}</div>` : ''}
+                  </div>
+                  ${badgeHtml}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- Immediate Feedback & Next Button -->
+        <div id="feedbackArea"></div>
+      `;
+
+      appEl.appendChild(wrapper);
+
+      if (state.answeredCurrent) {
+        renderFeedbackBox(challenge);
+      } else {
+        const optionsContainer = document.getElementById('optionsContainer');
+        optionsContainer.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-option-id]');
+          if (!btn || state.answeredCurrent) return;
+
+          const chosenId = btn.getAttribute('data-option-id');
+          const isCorrect = chosenId === challenge.correctId;
+
+          state.answeredCurrent = true;
+          state.selectedOptionId = chosenId;
+          state.isCurrentCorrect = isCorrect;
+
+          if (isCorrect) {
+            state.score += 1;
+            state.stars += 2;
+            SoundFX.correct();
+          } else {
+            state.stars += 1; // Participation star so kids stay encouraged!
+            SoundFX.wrong();
+          }
+
+          state.results.push({
+            challengeId: challenge.id,
+            topic: challenge.topic,
+            correct: isCorrect
+          });
+
+          render();
+        });
+      }
+    }
+
+    function renderFeedbackBox(challenge) {
+      const feedbackArea = document.getElementById('feedbackArea');
+      if (!feedbackArea) return;
+
+      const isLast = state.currentIndex >= CHALLENGES.length - 1;
+      const boxColors = state.isCurrentCorrect
+        ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+        : 'bg-amber-50 border-amber-300 text-amber-950';
+
+      feedbackArea.innerHTML = `
+        <div class="animate-pop border-2 ${boxColors} rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="font-display font-bold text-lg sm:text-xl flex items-center gap-2">
+              <span>${state.isCurrentCorrect ? '🎉 Way to go!' : '💡 Good effort!'}</span>
+              <span class="text-sm font-extrabold bg-white/80 px-2.5 py-0.5 rounded-full border border-current/20">
+                ${state.isCurrentCorrect ? '+2 ⭐' : '+1 ⭐'}
+              </span>
+            </div>
+            <p class="text-sm sm:text-base font-bold leading-relaxed">
+              ${escapeHtml(challenge.explanation)}
+            </p>
+          </div>
+
+          <button
+            id="nextChallengeBtn"
+            type="button"
+            class="game-btn shrink-0 bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-display font-bold text-lg px-6 py-3.5 rounded-2xl cursor-pointer"
+          >
+            ${isLast ? 'See Report Card! 🏅' : 'Next Challenge →'}
+          </button>
+        </div>
+      `;
+
+      document.getElementById('nextChallengeBtn').addEventListener('click', () => {
+        SoundFX.click();
+        if (isLast) {
+          state.screen = 'report';
+          SoundFX.fanfare();
+        } else {
+          state.currentIndex += 1;
+          state.answeredCurrent = false;
+          state.selectedOptionId = null;
+          state.isCurrentCorrect = false;
+        }
+        render();
+      });
+    }
+
+    function renderReportScreen() {
+      const total = CHALLENGES.length;
+      const avatar = getSelectedAvatar();
+      const badge = getLevelBadge(state.score, total);
+
+      // Compute topic breakdown
+      const topicBreakdown = Object.values(TOPICS).map(t => {
+        const topicItems = state.results.filter(r => r.topic === t.id);
+        const correctCount = topicItems.filter(r => r.correct).length;
+        const totalCount = topicItems.length;
+        const pct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
+        return {
+          ...t,
+          correctCount,
+          totalCount,
+          pct
+        };
+      });
+
+      const shareSummary = buildShareSummary(badge);
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'animate-pop space-y-6';
+
+      wrapper.innerHTML = `
+        <div class="text-center space-y-2">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border-2 font-display font-bold text-base sm:text-lg ${badge.pillClass}">
+            <span>${badge.emoji}</span>
+            <span>${escapeHtml(badge.title)}</span>
+          </div>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold text-slate-800">
+            Understanding Report Card
+          </h1>
+          <p class="text-slate-600 font-semibold text-base">
+            ${escapeHtml(badge.message)}
+          </p>
+        </div>
+
+        <!-- Student Summary Banner -->
+        <div class="bg-gradient-to-r from-sky-50 via-amber-50 to-pink-50 border-2 border-slate-200 rounded-3xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <span class="text-4xl bg-white border-2 border-amber-300 w-16 h-16 rounded-2xl flex items-center justify-center shadow-sm" aria-hidden="true">
+              ${avatar.emoji}
+            </span>
+            <div class="text-center sm:text-left">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Student Name</div>
+              <div class="font-display text-2xl font-bold text-slate-800">${escapeHtml(state.playerName)}</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="bg-white border-2 border-sky-200 rounded-2xl px-4 py-2.5 text-center">
+              <div class="text-xs font-extrabold text-sky-600 uppercase">Score</div>
+              <div class="font-display text-2xl font-bold text-slate-800">${state.score}/${total}</div>
+            </div>
+            <div class="bg-white border-2 border-amber-200 rounded-2xl px-4 py-2.5 text-center">
+              <div class="text-xs font-extrabold text-amber-600 uppercase">Stars</div>
+              <div class="font-display text-2xl font-bold text-amber-600">⭐ ${state.stars}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Topic-by-Topic Understanding Breakdown -->
+        <div class="space-y-3">
+          <h2 class="font-display text-xl font-bold text-slate-800 flex items-center gap-2">
+            <span>📌</span>
+            <span>Topic-by-Topic Understanding</span>
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${topicBreakdown.map(tb => `
+              <div class="bg-slate-50 border-2 border-slate-200/80 rounded-2xl p-4 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-display font-bold text-base text-slate-800">${escapeHtml(tb.title)}</span>
+                  <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700">
+                    ${tb.correctCount}/${tb.totalCount} (${tb.pct}%)
+                  </span>
+                </div>
+                <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    class="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                    style="width: ${tb.pct}%"
+                  ></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Shareable Result Box -->
+        <div class="bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-extrabold text-slate-700">📤 Result Summary to Share:</span>
+            <span id="copyStatus" class="text-xs font-extrabold text-emerald-600 hidden">Copied! ✓</span>
+          </div>
+          <pre id="shareTextBox" class="whitespace-pre-wrap font-sans text-xs sm:text-sm font-bold text-slate-700 bg-white border border-slate-200 rounded-xl p-3 select-all">${escapeHtml(shareSummary)}</pre>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+          <button
+            id="copySummaryBtn"
+            type="button"
+            class="game-btn w-full sm:w-auto bg-gradient-to-b from-emerald-400 to-emerald-500 hover:from-emerald-500 hover:to-emerald-600 text-white font-display font-bold text-lg px-7 py-3.5 rounded-2xl cursor-pointer"
+          >
+            📋 Copy Summary to Share
+          </button>
+          <button
+            id="playAgainBtn"
+            type="button"
+            class="game-btn w-full sm:w-auto bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-900 font-display font-bold text-lg px-7 py-3.5 rounded-2xl cursor-pointer"
+          >
+            🔄 Play Again
+          </button>
+        </div>
+      `;
+
+      appEl.appendChild(wrapper);
+
+      document.getElementById('copySummaryBtn').addEventListener('click', () => {
+        const textToCopy = document.getElementById('shareTextBox').textContent;
+        copyTextToClipboard(textToCopy);
+        SoundFX.correct();
+        const statusEl = document.getElementById('copyStatus');
+        if (statusEl) {
+          statusEl.classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('playAgainBtn').addEventListener('click', () => {
+        SoundFX.click();
+        state.screen = 'start';
+        state.currentIndex = 0;
+        state.score = 0;
+        state.stars = 0;
+        state.answeredCurrent = false;
+        state.selectedOptionId = null;
+        state.isCurrentCorrect = false;
+        state.results = [];
+        render();
+      });
+    }
+
+    function buildShareSummary(badge) {
+      const total = CHALLENGES.length;
+      const lines = [
+        `PowerPoint Quest: Slide Star! (${badge.emoji} ${badge.title})`,
+        `Student: ${state.playerName}`,
+        `Score: ${state.score}/${total} | Stars: ${state.stars} ⭐`
+      ];
+
+      Object.values(TOPICS).forEach(t => {
+        const items = state.results.filter(r => r.topic === t.id);
+        const ok = items.filter(r => r.correct).length;
+        lines.push(`• ${t.title}: ${ok}/${items.length}`);
+      });
+
+      return lines.join('\n');
+    }
+
+    function copyTextToClipboard(text) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch (err) {
+        // Fallback if clipboard copy fails in restricted environment
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
